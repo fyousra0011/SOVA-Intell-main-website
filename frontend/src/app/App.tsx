@@ -422,43 +422,230 @@ function LoadingScreen({ onComplete }: { onComplete: () => void }) {
 }
 
 // ══════════════════════════════════════════════════════════════
-// PARTICLE CANVAS
+// CONNECTIVE LAYER  — particles assemble into the SOVA wordmark,
+// stitched together by a live mesh; the cursor disturbs it, a click scatters it.
 // ══════════════════════════════════════════════════════════════
-function ParticleCanvas() {
-  const ref = useRef<HTMLCanvasElement>(null);
+type MeshParticle = {
+  x: number; y: number; vx: number; vy: number;
+  tx: number; ty: number; form: boolean; delay: number; seed: number; col: string;
+};
+
+function ConnectiveLayer() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { theme } = useTheme();
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
   useEffect(() => {
-    const canvas = ref.current; if (!canvas) return;
+    const canvas = canvasRef.current; if (!canvas) return;
     const ctx = canvas.getContext("2d"); if (!ctx) return;
-    let id: number;
-    const resize = () => { canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight; };
-    resize(); window.addEventListener("resize", resize);
-    const pts = Array.from({ length: 65 }, () => ({
-      x: Math.random() * canvas.width, y: Math.random() * canvas.height,
-      vx: (Math.random() - 0.5) * 0.32, vy: (Math.random() - 0.5) * 0.32,
-    }));
-    const draw = () => {
-      const w = canvas.width, h = canvas.height; ctx.clearRect(0, 0, w, h);
-      for (const p of pts) {
-        p.x += p.vx; p.y += p.vy;
-        if (p.x < 0 || p.x > w) p.vx *= -1;
-        if (p.y < 0 || p.y > h) p.vy *= -1;
-        ctx.beginPath(); ctx.arc(p.x, p.y, 1.1, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(79,125,255,0.75)"; ctx.fill();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let W = 0, H = 0, raf = 0, visible = true, start = performance.now();
+    let ps: MeshParticle[] = [];
+    let links: [number, number][] = [];
+    let formCount = 0;
+    const mouse = { x: -9999, y: -9999, active: false };
+
+    const colour = (c: number, a: number) => {
+      const k = Math.max(0, Math.min(1, c));
+      return `rgba(${Math.round(79 + 60 * k)},${Math.round(125 - 33 * k)},${Math.round(255 - 9 * k)},${a})`;
+    };
+
+    const build = () => {
+      const r = canvas.getBoundingClientRect();
+      W = r.width; H = r.height;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // 1. Sample the wordmark (desktop only — on small screens the headline needs the room)
+      type T = { x: number; y: number; gx: number; gy: number };
+      let targets: T[] = [];
+      links = [];
+      const regionX = W * 0.56, regionW = W * 0.39;
+      if (W >= 1024) {
+        const off = document.createElement("canvas");
+        const o = off.getContext("2d", { willReadFrequently: true })!;
+        const font = (s: number) => `900 ${s}px 'Barlow Condensed', sans-serif`;
+        o.font = font(200);
+        let fs = Math.min(200 * regionW / o.measureText("SOVA").width, H * 0.55);
+        off.width = Math.ceil(regionW); off.height = Math.ceil(fs * 1.05);
+        o.font = font(fs); o.textAlign = "center"; o.textBaseline = "middle"; o.fillStyle = "#fff";
+        o.fillText("SOVA", off.width / 2, off.height / 2 + fs * 0.04);
+        const data = o.getImageData(0, 0, off.width, off.height).data;
+        const top = H * 0.52 - off.height / 2;
+        const sample = (s: number) => {
+          const out: T[] = [];
+          for (let y = 0; y < off.height; y += s) for (let x = 0; x < off.width; x += s)
+            if (data[(y * off.width + x) * 4 + 3] > 140) out.push({ x: regionX + x, y: top + y, gx: (x / s) | 0, gy: (y / s) | 0 });
+          return out;
+        };
+        let step = Math.max(5, Math.round(fs / 42));
+        targets = sample(step);
+        while (targets.length > 1100) targets = sample(++step);
+
+        // Mesh: link each point to its grid neighbours — the "connective layer"
+        const idx = new Map<string, number>();
+        targets.forEach((t, i) => idx.set(`${t.gx},${t.gy}`, i));
+        targets.forEach((t, i) => {
+          for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
+            const j = idx.get(`${t.gx + dx},${t.gy + dy}`);
+            if (j !== undefined && (dx === 0 || dy === 0 || Math.random() < 0.22)) links.push([i, j]);
+          }
+        });
       }
-      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
-        const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y;
-        const d = Math.sqrt(dx * dx + dy * dy);
-        if (d < 135) {
-          ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y);
-          ctx.strokeStyle = `rgba(79,125,255,${0.11 * (1 - d / 135)})`; ctx.lineWidth = 0.5; ctx.stroke();
+
+      // 2. Particles: formation points first (indices match `links`), then ambient drifters
+      formCount = targets.length;
+      ps = targets.map(t => {
+        const c = (t.x - regionX) / regionW;
+        return {
+          x: reduce ? t.x : Math.random() * W, y: reduce ? t.y : Math.random() * H,
+          vx: 0, vy: 0, tx: t.x, ty: t.y, form: true,
+          delay: reduce ? 0 : 250 + c * 1100 + Math.random() * 450,
+          seed: Math.random() * Math.PI * 2, col: colour(c, 0.95),
+        };
+      });
+      const ambient = Math.round(Math.min(85, (W * H) / 17000));
+      for (let i = 0; i < ambient; i++) {
+        const c = Math.random();
+        ps.push({
+          x: Math.random() * W, y: Math.random() * H,
+          vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.35,
+          tx: 0, ty: 0, form: false, delay: 0, seed: Math.random() * 6.28, col: colour(c, 0.7),
+        });
+      }
+      start = performance.now();
+    };
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      if (!visible) return;
+      const t = now - start;
+      const light = themeRef.current === "light";
+      ctx.clearRect(0, 0, W, H);
+
+      // Soft light pool under the cursor
+      if (mouse.active && !reduce) {
+        const g = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 220);
+        g.addColorStop(0, light ? "rgba(79,125,255,0.10)" : "rgba(79,125,255,0.13)");
+        g.addColorStop(1, "rgba(79,125,255,0)");
+        ctx.fillStyle = g; ctx.fillRect(mouse.x - 220, mouse.y - 220, 440, 440);
+      }
+
+      // Physics
+      const R = 130;
+      for (const p of ps) {
+        if (p.form) {
+          if (t > p.delay) {
+            const bx = Math.sin(now * 0.0011 + p.seed) * 1.2;
+            const by = Math.cos(now * 0.0009 + p.seed) * 1.2;
+            p.vx += (p.tx + bx - p.x) * 0.042;
+            p.vy += (p.ty + by - p.y) * 0.042;
+            p.vx *= 0.83; p.vy *= 0.83;
+          } else { p.vx *= 0.97; p.vy *= 0.97; }
+        } else {
+          const sp = Math.hypot(p.vx, p.vy);
+          if (sp > 0.5) { p.vx *= 0.96; p.vy *= 0.96; }
+          if (p.x < 0 || p.x > W) p.vx *= -1;
+          if (p.y < 0 || p.y > H) p.vy *= -1;
+        }
+        if (mouse.active && !reduce) {
+          const dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx * dx + dy * dy;
+          if (d2 < R * R && d2 > 0.01) {
+            const d = Math.sqrt(d2), f = (1 - d / R) * (p.form ? 2.4 : 0.5);
+            p.vx += (dx / d) * f; p.vy += (dy / d) * f;
+          }
+        }
+        p.x += p.vx; p.y += p.vy;
+      }
+
+      // Wordmark mesh (only short links render, so a scattered mesh dissolves and re-knits)
+      ctx.lineWidth = 0.6;
+      ctx.strokeStyle = light ? "rgba(79,125,255,0.30)" : "rgba(110,135,255,0.22)";
+      ctx.beginPath();
+      for (const [i, j] of links) {
+        const a = ps[i], b = ps[j];
+        const dx = a.x - b.x, dy = a.y - b.y;
+        if (dx * dx + dy * dy < 1100) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
+      }
+      ctx.stroke();
+
+      // Ambient network
+      for (let i = formCount; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+        const a = ps[i], b = ps[j];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < 140) {
+          ctx.strokeStyle = `rgba(79,125,255,${(light ? 0.16 : 0.12) * (1 - d / 140)})`;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         }
       }
-      id = requestAnimationFrame(draw);
+
+      // Cursor threads — the cursor becomes a node in the network
+      if (mouse.active && !reduce) {
+        let n = 0;
+        for (let i = 0; i < ps.length && n < 46; i += 3) {
+          const p = ps[i];
+          const d = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+          if (d < 190) {
+            ctx.strokeStyle = `rgba(139,92,246,${0.45 * (1 - d / 190)})`;
+            ctx.beginPath(); ctx.moveTo(mouse.x, mouse.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+            n++;
+          }
+        }
+      }
+
+      // Nodes
+      for (const p of ps) {
+        ctx.fillStyle = p.col;
+        const s = p.form ? 1.8 : 1.4;
+        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+      }
     };
-    draw();
-    return () => { cancelAnimationFrame(id); window.removeEventListener("resize", resize); };
+
+    const onMove = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+      mouse.active = mouse.x >= 0 && mouse.y >= 0 && mouse.x <= W && mouse.y <= H && e.pointerType === "mouse";
+    };
+    const onLeave = () => { mouse.active = false; };
+    const onDown = (e: PointerEvent) => {
+      if (reduce) return;
+      const r = canvas.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (x < 0 || y < 0 || x > W || y > H) return;
+      if ((e.target as HTMLElement).closest("button, a, input, textarea")) return;
+      for (const p of ps) {
+        const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1;
+        const kick = (p.form ? 14 : 4) + Math.random() * 16;
+        p.vx += (dx / d) * kick * (0.4 + 300 / (d + 300));
+        p.vy += (dy / d) * kick * (0.4 + 300 / (d + 300));
+      }
+    };
+
+    let resizeTimer: ReturnType<typeof setTimeout>;
+    const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(build, 180); };
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0 });
+
+    build();
+    document.fonts?.load("900 100px 'Barlow Condensed'").then(build).catch(() => {});
+    raf = requestAnimationFrame(frame);
+    io.observe(canvas);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onDown);
+    document.addEventListener("pointerleave", onLeave);
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(raf); io.disconnect(); clearTimeout(resizeTimer);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("resize", onResize);
+    };
   }, []);
-  return <canvas ref={ref} className="absolute inset-0 w-full h-full pointer-events-none" style={{ opacity: 0.38 }} />;
+
+  return <canvas ref={canvasRef} aria-hidden className="absolute inset-0 w-full h-full pointer-events-none" />;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -667,8 +854,16 @@ function HomePage({ go }: { go: (p: Page) => void }) {
 
       {/* ── HERO ──────────────────────────────────────────────── */}
       <section className="relative min-h-screen flex flex-col bg-[var(--bg-page)] overflow-hidden">
-        <ParticleCanvas />
-        <div className="relative z-10 flex-1 flex flex-col justify-center max-w-7xl mx-auto w-full px-6 md:px-16 pt-28 pb-0">
+        <div className="relative flex-1 flex flex-col min-h-[88vh]">
+        <ConnectiveLayer />
+        <div className="hidden lg:flex absolute right-16 bottom-4 z-10 items-center gap-2.5 text-[10px] uppercase tracking-[0.28em] text-[var(--text-tertiary)] pointer-events-none select-none">
+          <span className="relative flex w-1.5 h-1.5">
+            <span className="absolute inset-0 rounded-full bg-[#4F7DFF]" style={{ animation: "statusPing 1.8s cubic-bezier(0,0,0.2,1) infinite" }} />
+            <span className="relative w-1.5 h-1.5 rounded-full bg-[#4F7DFF]" />
+          </span>
+          The connective layer · move to disturb · click to scatter
+        </div>
+        <div className="relative z-10 flex-1 flex flex-col justify-center max-w-7xl mx-auto w-full px-6 md:px-16 pt-28 pb-0 pointer-events-none [&_button]:pointer-events-auto">
           <div className="text-[10px] uppercase tracking-[0.38em] text-[var(--text-secondary)] mb-8">
             Cyberjaya · Johor Bahru, Malaysia
           </div>
@@ -687,6 +882,7 @@ function HomePage({ go }: { go: (p: Page) => void }) {
               Learn More <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
+        </div>
         </div>
         <div className="relative z-10 mt-14">
           <video autoPlay loop muted playsInline className="w-full h-[60vh] md:h-[80vh] object-cover">

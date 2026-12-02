@@ -58,3 +58,8 @@
   90%  { opacity: 1; }
   100% { transform: translateY(500%); opacity: 0; }
 }
+
+/* ─── Status ping (hero "connective layer" label) ────────────────────────── */
+@keyframes statusPing {
+  75%, 100% { transform: scale(2.4); opacity: 0; }
+}
