@@ -1367,19 +1367,30 @@ function ServicesPage({ go }: { go: (p: Page) => void }) {
 // ══════════════════════════════════════════════════════════════
 // PRODUCTS PAGE
 // ══════════════════════════════════════════════════════════════
+type ProductMotif = "tide" | "cite" | "scan" | "geo" | "family";
+
 const PRODUCTS: {
+  id: string;
   name: string;
   tagline: string;
   screenshot: string;
   framedScreenshot?: boolean;
+  accent: string;
+  motif: ProductMotif;
+  status: string;
+  chips?: string[];
   description: string;
   features: { title: string; desc: string }[];
   builtFor: string;
 }[] = [
   {
+    id: "anchor-time",
     name: "Anchor Time",
     tagline: "Safe Diving Starts With The Right Window",
     screenshot: screenshotAnchorTime,
+    accent: "#22B8CF",
+    motif: "tide",
+    status: "GO · Slack window open",
     description: "ANCHOR TIME is a field-ready decision support system for marine operations, built for Supervisors, Dive Teams, and Shipowners operating in Eastern Anchorage. Commercial diving is high-risk when the current is wrong — ANCHOR TIME removes the guesswork by fusing live environmental telemetry, vessel data, and compliance standards into one simple, tactile dashboard, designed for use on deck.",
     features: [
       { title: "Real-Time Go / No-Go Status", desc: "Instant traffic-light status for the anchorage — e.g. GREEN (Safe for Divers & ROV), current 0.95 kt, bearing 76° (Flood ENE). Clear, defensible, and compliant with IMCA D014 & SS511 standards." },
@@ -1391,9 +1402,14 @@ const PRODUCTS: {
     builtFor: "Dive Supervisors, Marine Operations Managers, Port Authorities, Shipowners, and ROV Teams who need a fast, compliant, and auditable decision before anyone enters the water.",
   },
   {
+    id: "i-cosec",
     name: "i-CoSec AI",
     tagline: "The Future of Company Secretarial Work in Malaysia",
     screenshot: screenshotICosec,
+    accent: "#E0A82E",
+    motif: "cite",
+    status: "Statutory compliance verified",
+    chips: ["Companies Act 2016 · Act 777", "AMLA 2001", "PDPA 2010", "Audit trail · immutable"],
     description: "I-CoSec AI is SOVA's proprietary AI system built specifically for Malaysian corporate secretarial practice. Unlike generic AI tools, I-CoSec AI does not guess — it is grounded in a verified vector index of the Malaysian Companies Act 2016 (Act 777), AMLA 2001, and PDPA 2010, and every generation is backed by a live, immutable audit trail.",
     features: [
       { title: "Client Request Portal", desc: "A streamlined intake for statutory instructions. Select a preset scenario — opening a foreign currency account, appointing directors, changing registered office — or type a custom instruction, and the system auto-fills, drafts, and structures the document for you." },
@@ -1405,10 +1421,14 @@ const PRODUCTS: {
     builtFor: "Company Secretaries, Directors, Compliance Auditors, and SMEs who need fast, accurate, and legally grounded secretarial documents — without the risk of generic AI hallucinations.",
   },
   {
+    id: "gauge-ai",
     name: "Gauge AI",
     tagline: "From Manual Gauging to AI-Verified Classification",
     screenshot: screenshotGaugeAi,
     framedScreenshot: true,
+    accent: "#84CC16",
+    motif: "scan",
+    status: "IACS 531 verified",
     description: "GaugeAI is the ultrasonic terminal for modern drydocking. Every drydock survey depends on one thing: accurate plate thickness. If a plate is wasted beyond limit, it must be renewed — if the reading is wrong, the vessel is either at risk, or the owner pays for steel that didn't need replacing. GaugeAI removes that risk.",
     features: [
       { title: "Launch AI Camera Scanner", desc: "One tap opens AI capture mode. The surveyor points the camera at the ultrasonic gauge display — GaugeAI reads the thickness, validates it, and classifies the wastage instantly. No manual transcription, no typing errors." },
@@ -1418,9 +1438,13 @@ const PRODUCTS: {
     builtFor: "Marine Surveyors, Drydock Managers, Class Surveyors, Shipowners, and Superintendents who need fast, accurate, and auditable gauging data.",
   },
   {
+    id: "e-sanctuary",
     name: "E-Sanctuary",
     tagline: "From Retreat Planning to HRD Corp Claim, In One System",
     screenshot: screenshotESanctuary,
+    accent: "#10B981",
+    motif: "geo",
+    status: "Attendance geofenced · claim ready",
     description: "Corporate retreats are complex — transport, itinerary, accreditation, attendance, and HRD Corp filing all have to line up perfectly, or the claim gets rejected. E-Sanctuary removes that complexity with one console for the whole retreat lifecycle. No spreadsheets. No manual attendance sheets. No claim delays.",
     features: [
       { title: "3D2N Itinerary Management", desc: "Modify day-by-day retreat schedules, logistics, and session timing in real time, with updates reflecting live on participant concierges." },
@@ -1431,9 +1455,14 @@ const PRODUCTS: {
     builtFor: "Retreat Coordinators, HR Compliance Teams, and Executive Offsite Organisers who need proof-ready, HRD Corp-compliant retreat administration.",
   },
   {
+    id: "ibupintar",
     name: "IbuPintar Pro",
     tagline: "Because Being A Mom Is A Full-Time Operation",
     screenshot: screenshotIbuPintar,
+    accent: "#F472B6",
+    motif: "family",
+    status: "No schedule conflicts today",
+    chips: ["07:15 · School drop-off", "09:00 · Board meeting", "17:00 · Pickup → driver", "21:00 · Night prep"],
     description: "IbuPintar Pro was built for one person: the mom who does everything. She is a VP in the boardroom at 9am, and the pickup coordinator at 5pm — managing shifts, school memos, uniforms, snacks, drivers, and a transit coordinator, all from WhatsApp and memory. Until now.",
     features: [
       { title: "Shift Conflict Overlap Detection", desc: "Watches your work calendar and your children's school schedules together, flagging clashes days earlier with a clear action — WhatsApp or Ticket." },
@@ -1445,87 +1474,291 @@ const PRODUCTS: {
   },
 ];
 
+// Mouse-driven 3D tilt with a soft glare that follows the cursor
+function TiltFrame({ children, accent, className = "" }: { children: ReactNode; accent: string; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [t, setT] = useState({ x: 0, y: 0, active: false });
+  const onMove = (e: React.MouseEvent) => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    setT({ x: (e.clientX - r.left) / r.width - 0.5, y: (e.clientY - r.top) / r.height - 0.5, active: true });
+  };
+  return (
+    <div style={{ perspective: 1600 }} className={className}>
+      <div
+        ref={ref}
+        onMouseMove={onMove}
+        onMouseLeave={() => setT({ x: 0, y: 0, active: false })}
+        className="product-tilt relative"
+        style={{
+          transform: `rotateY(${t.x * 7}deg) rotateX(${-t.y * 7}deg)`,
+          transition: t.active ? "transform 0.12s ease-out" : "transform 0.6s cubic-bezier(0.16,1,0.3,1)",
+          transformStyle: "preserve-3d",
+        }}
+      >
+        {children}
+        <div aria-hidden className="absolute inset-0 pointer-events-none rounded-[inherit]" style={{
+          opacity: t.active ? 1 : 0,
+          transition: "opacity 0.4s ease",
+          background: `radial-gradient(600px circle at ${(t.x + 0.5) * 100}% ${(t.y + 0.5) * 100}%, ${accent}22, transparent 45%)`,
+          zIndex: 3,
+        }} />
+      </div>
+    </div>
+  );
+}
+
+function StatusChip({ text, accent }: { text: string; accent: string }) {
+  return (
+    <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] uppercase tracking-[0.2em] border"
+      style={{ borderColor: `${accent}55`, background: `${accent}14`, color: "var(--text-primary)" }}>
+      <span className="relative flex w-2 h-2">
+        <span className="absolute inset-0 rounded-full" style={{ background: accent, animation: "statusPing 1.8s cubic-bezier(0,0,0.2,1) infinite" }} />
+        <span className="relative w-2 h-2 rounded-full" style={{ background: accent }} />
+      </span>
+      {text}
+    </span>
+  );
+}
+
+function TideWaves({ accent }: { accent: string }) {
+  const wave = "M0 40 Q 150 0 300 40 T 600 40 T 900 40 T 1200 40 V 120 H 0 Z";
+  return (
+    <div aria-hidden className="absolute left-0 right-0 bottom-0 h-40 overflow-hidden pointer-events-none" style={{ zIndex: 0 }}>
+      {[{ o: 0.10, d: 18, y: 30 }, { o: 0.07, d: 26, y: 10 }].map((w, i) => (
+        <svg key={i} viewBox="0 0 1200 120" preserveAspectRatio="none" className="absolute bottom-0 left-0 h-full"
+          style={{ width: "200%", animation: `waveDrift ${w.d}s linear infinite${i ? " reverse" : ""}`, transform: `translateY(${w.y}px)` }}>
+          <path d={wave} fill={accent} fillOpacity={w.o} />
+          <path d={wave} fill={accent} fillOpacity={w.o} transform="translate(1200 0)" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+function GeoRings({ accent }: { accent: string }) {
+  return (
+    <div aria-hidden className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 0 }}>
+      {[0, 1, 2].map(i => (
+        <div key={i} className="absolute rounded-full border" style={{
+          width: "70%", aspectRatio: "1", borderColor: accent,
+          animation: `ringPulse 4.5s ease-out ${i * 1.5}s infinite`, opacity: 0,
+        }} />
+      ))}
+    </div>
+  );
+}
+
+function FloatingChips({ chips, accent }: { chips: string[]; accent: string }) {
+  const spots: React.CSSProperties[] = [
+    { top: "-14px", left: "-28px" }, { top: "22%", right: "-36px" },
+    { bottom: "26%", left: "-44px" }, { bottom: "-14px", right: "8%" },
+  ];
+  return (
+    <>
+      {chips.slice(0, 4).map((c, i) => (
+        <div key={c} aria-hidden className="hidden lg:block absolute px-3.5 py-2 rounded-lg text-[11px] font-medium backdrop-blur-md border shadow-xl whitespace-nowrap"
+          style={{
+            ...spots[i], zIndex: 4, color: "var(--text-primary)",
+            background: "color-mix(in srgb, var(--bg-card) 82%, transparent)",
+            borderColor: `${accent}55`,
+            animation: `floatY ${5 + i}s ease-in-out ${i * 0.6}s infinite`,
+            transform: "translateZ(40px)",
+          }}>
+          <span className="inline-block w-1.5 h-1.5 rounded-full mr-2 align-middle" style={{ background: accent }} />
+          {c}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function ProductShowcase({ product }: { product: typeof PRODUCTS[number] }) {
+  const { name, screenshot, framedScreenshot, accent, motif, chips } = product;
+  const scanLine = motif === "scan" && (
+    <div aria-hidden className="absolute inset-x-0 top-0 h-1/5 pointer-events-none" style={{
+      zIndex: 2, animation: "scanLine 3.2s cubic-bezier(0.45,0,0.55,1) infinite",
+      background: `linear-gradient(to bottom, transparent, ${accent}33 70%, ${accent})`,
+      boxShadow: `0 6px 18px ${accent}88`,
+    }} />
+  );
+
+  if (framedScreenshot) {
+    return (
+      <div className="relative flex justify-center py-6">
+        <div aria-hidden className="absolute inset-0 m-auto w-[70%] aspect-square rounded-full blur-3xl" style={{ background: `${accent}1f` }} />
+        <TiltFrame accent={accent} className="w-full max-w-[340px]">
+          <div className="relative overflow-hidden rounded-[52px] border-[6px] shadow-2xl"
+            style={{ borderColor: "var(--border-strong)", background: "var(--bg-page)", boxShadow: `0 40px 90px -30px ${accent}66` }}>
+            <img src={screenshot} alt={`${name} app screenshot`} className="w-full h-auto block" draggable={false} />
+            {scanLine}
+          </div>
+        </TiltFrame>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative">
+      {motif === "geo" && <GeoRings accent={accent} />}
+      <TiltFrame accent={accent} className="relative" >
+        <div className="relative rounded-xl overflow-hidden border bg-[var(--bg-card)]"
+          style={{ borderColor: "var(--border-strong)", boxShadow: `0 50px 120px -40px ${accent}55, 0 0 0 1px ${accent}14` }}>
+          <div className="flex items-center gap-2 px-4 h-9 border-b border-[var(--border)] bg-[var(--bg-subtle)]">
+            {["#ff5f57", "#febc2e", "#28c840"].map(c => <span key={c} className="w-2.5 h-2.5 rounded-full" style={{ background: c, opacity: 0.8 }} />)}
+            <span className="ml-3 text-[10px] tracking-[0.12em] text-[var(--text-tertiary)] font-mono truncate">
+              sovaintell.com/{product.id}
+            </span>
+          </div>
+          <img src={screenshot} alt={`${name} app screenshot`} className="w-full h-auto block" draggable={false} />
+          {scanLine}
+        </div>
+        {chips && <FloatingChips chips={chips} accent={accent} />}
+      </TiltFrame>
+    </div>
+  );
+}
+
 function ProductsPage({ go }: { go: (p: Page) => void }) {
+  const [active, setActive] = useState(PRODUCTS[0].id);
+
+  useEffect(() => {
+    const els = PRODUCTS.map(p => document.getElementById(p.id)).filter(Boolean) as HTMLElement[];
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => { if (e.isIntersecting) setActive(e.target.id); });
+    }, { rootMargin: "-45% 0px -50% 0px" });
+    els.forEach(el => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const activeAccent = PRODUCTS.find(p => p.id === active)?.accent ?? "#4F7DFF";
+
   return (
     <div className="bg-[var(--bg-page)] pt-16" style={{ fontFamily: BODY }}>
-      <section className="py-24 md:py-36 px-6 md:px-16 border-b border-[var(--border)]">
-        <div className="max-w-7xl mx-auto">
+      {/* ── Hero + product index ── */}
+      <section className="relative py-24 md:py-32 px-6 md:px-16 border-b border-[var(--border)] overflow-hidden">
+        <div aria-hidden className="absolute -top-40 -right-40 w-[640px] h-[640px] rounded-full blur-3xl opacity-60 pointer-events-none"
+          style={{ background: "conic-gradient(from 90deg, #22B8CF22, #E0A82E22, #84CC1622, #10B98122, #F472B622, #22B8CF22)" }} />
+        <div className="relative max-w-7xl mx-auto">
           <FadeUp><Label>Our Products</Label></FadeUp>
-          <TextBlockReveal blockColor="#2d2d2d" duration={1000} className="mb-6">
+          <TextBlockReveal blockColor="var(--bg-subtle)" duration={1000} className="mb-6">
             <h1 className="mobile-page-title font-black text-[var(--text-primary)] leading-[0.92]" style={{ fontFamily: DISPLAY, fontSize: "calc(var(--sf) * 8.1)", lineHeight: 0.92 }}>
               Intelligent SOVA,<br />
               <span style={{ background: GRAD, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>built for the job.</span>
             </h1>
           </TextBlockReveal>
-          <FadeUp delay={150}><p className="text-[var(--text-secondary)] text-base md:text-lg max-w-xl leading-relaxed">Purpose-built applications bringing SOVA's applied-AI approach to specific operational challenges.</p></FadeUp>
+          <FadeUp delay={150}><p className="text-[var(--text-secondary)] text-base md:text-lg max-w-xl leading-relaxed mb-16">Five purpose-built applications — each solving one hard operational problem, from the anchorage to the boardroom to the school run.</p></FadeUp>
+
+          <div className="border-t border-[var(--border)]">
+            {PRODUCTS.map((p, i) => (
+              <FadeUp key={p.id} delay={200 + i * 70} distance={12} once>
+                <button onClick={() => jump(p.id)}
+                  className="product-index-row group w-full grid grid-cols-[48px_1fr_auto] md:grid-cols-[72px_1fr_1.2fr_auto] items-center gap-4 py-5 md:py-6 border-b border-[var(--border)] text-left relative"
+                  style={{ ["--accent" as string]: p.accent }}>
+                  <span className="text-[11px] font-mono tracking-[0.2em] text-[var(--text-tertiary)] group-hover:text-[var(--accent)] transition-colors">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="font-black text-[var(--text-primary)] uppercase transition-transform duration-300 group-hover:translate-x-2" style={{ fontFamily: DISPLAY, fontSize: "calc(var(--sf) * 2.1)", lineHeight: 1 }}>{p.name}</span>
+                  <span className="hidden md:block text-sm text-[var(--text-tertiary)] group-hover:text-[var(--text-secondary)] transition-colors">{p.tagline}</span>
+                  <ArrowRight size={18} className="text-[var(--text-tertiary)] -rotate-45 group-hover:rotate-0 group-hover:text-[var(--accent)] transition-all duration-300" />
+                </button>
+              </FadeUp>
+            ))}
+          </div>
         </div>
       </section>
 
-      {PRODUCTS.map(({ name, tagline, screenshot, framedScreenshot, description, features, builtFor }, i) => (
-        <section key={name} className={`py-20 md:py-28 px-6 md:px-16 ${i < PRODUCTS.length - 1 ? "border-b border-[var(--border)]" : ""}`}>
-          <div className="max-w-7xl mx-auto">
-            <div className="flex flex-col lg:flex-row items-start justify-between gap-6 mb-10">
-              <div>
-                <FadeUp><Label>{tagline}</Label></FadeUp>
-                <FadeUp delay={80}>
-                  <h2 className="font-black text-[var(--text-primary)] mt-2" style={{ fontFamily: DISPLAY, fontSize: "calc(var(--sf) * 3.5)" }}>{name}</h2>
+      {/* ── Sticky product switcher ── */}
+      <div className="sticky top-16 md:top-[72px] z-30 bg-[var(--bg-page)]/85 backdrop-blur-md border-b border-[var(--border)]">
+        <div className="max-w-7xl mx-auto px-6 md:px-16 flex gap-1 overflow-x-auto no-scrollbar">
+          {PRODUCTS.map(p => {
+            const on = p.id === active;
+            return (
+              <button key={p.id} onClick={() => jump(p.id)}
+                className="relative flex-shrink-0 px-4 py-4 text-[11px] uppercase tracking-[0.16em] transition-colors"
+                style={{ color: on ? "var(--text-primary)" : "var(--text-tertiary)" }}>
+                <span className="inline-block w-1.5 h-1.5 rounded-full mr-2 align-middle transition-opacity" style={{ background: p.accent, opacity: on ? 1 : 0.35 }} />
+                {p.name}
+                <span className="absolute left-3 right-3 bottom-0 h-[2px] rounded-full transition-transform duration-300 origin-left"
+                  style={{ background: p.accent, transform: `scaleX(${on ? 1 : 0})` }} />
+              </button>
+            );
+          })}
+        </div>
+        <div className="h-px transition-colors duration-500" style={{ background: `linear-gradient(90deg, transparent, ${activeAccent}88, transparent)` }} />
+      </div>
+
+      {/* ── Product chapters ── */}
+      {PRODUCTS.map((product, i) => {
+        const { id, name, tagline, accent, motif, status, description, features, builtFor } = product;
+        return (
+          <section key={id} id={id} className="relative scroll-mt-32 py-20 md:py-32 px-6 md:px-16 border-b border-[var(--border)] overflow-hidden"
+            style={{ background: `radial-gradient(900px 500px at ${i % 2 ? "15%" : "85%"} 20%, ${accent}12, transparent 70%)` }}>
+            {/* Giant outlined chapter number */}
+            <div aria-hidden className="absolute top-6 md:top-10 select-none pointer-events-none font-black leading-none"
+              style={{ [i % 2 ? "left" : "right"]: "2%", fontFamily: DISPLAY, fontSize: "clamp(140px, 22vw, 340px)", color: "transparent", WebkitTextStroke: `1.5px ${accent}`, opacity: 0.16 }}>
+              {String(i + 1).padStart(2, "0")}
+            </div>
+            {motif === "tide" && <TideWaves accent={accent} />}
+
+            <div className="relative max-w-7xl mx-auto" style={{ zIndex: 1 }}>
+              <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-6 mb-12">
+                <div>
+                  <FadeUp once>
+                    <div className="text-[10px] uppercase tracking-[0.38em] mb-5" style={{ color: accent }}>{tagline}</div>
+                  </FadeUp>
+                  <TextBlockReveal blockColor={accent} duration={820}>
+                    <h2 className="font-black text-[var(--text-primary)] uppercase" style={{ fontFamily: DISPLAY, fontSize: "calc(var(--sf) * 5)", lineHeight: 0.95 }}>{name}</h2>
+                  </TextBlockReveal>
+                  <FadeUp delay={200} once><div className="mt-5"><StatusChip text={status} accent={accent} /></div></FadeUp>
+                </div>
+                <FadeUp delay={150} once>
+                  <a href={`mailto:fadillah@sovaintell.com?subject=${encodeURIComponent(`Demo Request: ${name}`)}`}
+                    className="group inline-flex items-center gap-2 flex-shrink-0 px-6 py-3 rounded-full font-bold text-xs uppercase tracking-[0.16em] border transition-all duration-300 hover:-translate-y-0.5"
+                    style={{ borderColor: accent, color: "var(--text-primary)", background: `${accent}18`, boxShadow: `0 10px 30px -12px ${accent}` }}>
+                    Request a Demo <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
+                  </a>
                 </FadeUp>
               </div>
-              <FadeUp delay={150}>
-                <a
-                  href={`mailto:fadillah@sovaintell.com?subject=${encodeURIComponent(`Demo Request: ${name}`)}`}
-                  className="inline-flex items-center gap-2 flex-shrink-0 px-6 py-3 rounded-full font-bold text-xs uppercase tracking-[0.16em] text-white hover:opacity-90 transition-opacity"
-                  style={{ background: GRAD }}
-                >
-                  Contact Us for Demo <ExternalLink size={14} />
-                </a>
+
+              <FadeUp delay={100} distance={30} once>
+                <div className="mb-16 md:mb-20"><ProductShowcase product={product} /></div>
               </FadeUp>
-            </div>
 
-            <FadeUp delay={100} distance={18}>
-              {framedScreenshot ? (
-                <div className="w-full flex justify-center mb-10">
-                  <div className="w-full max-w-[380px] overflow-hidden rounded-[52px] bg-[var(--bg-page)]">
-                    <img src={screenshot} alt={`${name} app screenshot`} className="w-full h-auto block" />
-                  </div>
+              <div className="grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-12 lg:gap-20">
+                <div>
+                  <FadeUp once>
+                    <p className="text-[var(--text-emphasis)] text-base md:text-lg leading-relaxed mb-10">{description}</p>
+                  </FadeUp>
+                  <FadeUp delay={120} once>
+                    <div className="rounded-xl p-6 border" style={{ borderColor: `${accent}40`, background: `${accent}0d` }}>
+                      <div className="text-[10px] uppercase tracking-[0.3em] mb-3" style={{ color: accent }}>Built for</div>
+                      <p className="text-[var(--text-secondary)] text-sm leading-relaxed">{builtFor}</p>
+                    </div>
+                  </FadeUp>
                 </div>
-              ) : (
-                <div className="w-full rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--bg-card)] mb-10">
-                  <img src={screenshot} alt={`${name} app screenshot`} className="w-full h-auto" />
+                <div className="border-t border-[var(--border)]">
+                  {features.map(({ title, desc }, fi) => (
+                    <FadeUp key={title} delay={fi * 70} distance={14} once>
+                      <div className="group grid grid-cols-[44px_1fr] gap-4 py-6 border-b border-[var(--border)]">
+                        <span className="font-black leading-none pt-0.5 transition-colors" style={{ fontFamily: DISPLAY, fontSize: 22, color: accent }}>{String(fi + 1).padStart(2, "0")}</span>
+                        <div>
+                          <h3 className="font-bold text-[var(--text-primary)] text-base mb-2 transition-transform duration-300 group-hover:translate-x-1">{title}</h3>
+                          <p className="text-[var(--text-tertiary)] text-sm leading-relaxed">{desc}</p>
+                        </div>
+                      </div>
+                    </FadeUp>
+                  ))}
                 </div>
-              )}
-            </FadeUp>
-
-            <FadeUp delay={150}>
-              <p className="text-[var(--text-secondary)] text-sm md:text-base leading-relaxed max-w-3xl mb-10">{description}</p>
-            </FadeUp>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-10">
-              {features.map(({ title, desc }, fi) => (
-                <FadeUp key={title} delay={180 + fi * 60} distance={14}>
-                  <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-lg p-6 h-full">
-                    <div className="text-[10px] uppercase tracking-[0.2em] text-[#4F7DFF] mb-2">{String(fi + 1).padStart(2, "0")}</div>
-                    <h3 className="font-bold text-[var(--text-primary)] text-sm mb-2">{title}</h3>
-                    <p className="text-[var(--text-tertiary)] text-xs leading-relaxed">{desc}</p>
-                  </div>
-                </FadeUp>
-              ))}
+              </div>
             </div>
+          </section>
+        );
+      })}
 
-            <FadeUp delay={240}>
-              <p className="text-[var(--text-tertiary)] text-xs leading-relaxed max-w-2xl">
-                <span className="text-[var(--text-secondary)] uppercase tracking-[0.2em] text-[10px] mr-2">Built for</span>
-                {builtFor}
-              </p>
-            </FadeUp>
-          </div>
-        </section>
-      ))}
-
-      <section className="py-24 px-6 md:px-16 border-t border-[var(--border)]">
+      <section className="py-28 px-6 md:px-16">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center gap-8">
-          <FadeUp><h2 className="font-black text-[var(--text-primary)]" style={{ fontFamily: DISPLAY, fontSize: "calc(var(--sf) * 2.75)" }}>Have a problem these don't solve yet?</h2></FadeUp>
-          <FadeUp delay={150}><button onClick={() => go("rsvp")} className="flex-shrink-0 px-8 py-4 rounded-full font-bold text-sm uppercase tracking-[0.14em] text-white hover:opacity-90 transition-opacity" style={{ background: GRAD }}>Get in Touch</button></FadeUp>
+          <FadeUp><h2 className="font-black text-[var(--text-primary)] max-w-2xl" style={{ fontFamily: DISPLAY, fontSize: "calc(var(--sf) * 3.5)", lineHeight: 1 }}>Have a problem these don't solve yet?</h2></FadeUp>
+          <FadeUp delay={150}><button onClick={() => go("rsvp")} className="flex-shrink-0 px-8 py-4 rounded-full font-bold text-sm uppercase tracking-[0.14em] text-white hover:opacity-90 transition-opacity" style={{ background: GRAD }}>Let's Build It</button></FadeUp>
         </div>
       </section>
     </div>
@@ -1677,7 +1910,7 @@ function AppShell() {
       <style>{`
         @media (max-width: 767px) {
           html, body {
-            overflow-x: hidden;
+            overflow-x: clip;
             width: 100%;
           }
 

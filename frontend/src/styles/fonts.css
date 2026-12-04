@@ -59,7 +59,32 @@
   100% { transform: translateY(500%); opacity: 0; }
 }
 
-/* ─── Status ping (hero "connective layer" label) ────────────────────────── */
+/* ─── Products page motifs ───────────────────────────────────────────────── */
 @keyframes statusPing {
   75%, 100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes waveDrift {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+@keyframes ringPulse {
+  0%   { transform: scale(0.55); opacity: 0.45; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+@keyframes floatY {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -10px; }
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.product-index-row::before {
+  content: ""; position: absolute; left: 0; bottom: -1px; height: 1px; width: 100%;
+  background: var(--accent); transform: scaleX(0); transform-origin: left;
+  transition: transform 0.5s cubic-bezier(0.16,1,0.3,1);
+}
+.product-index-row:hover::before { transform: scaleX(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .product-tilt { transform: none !important; }
 }
